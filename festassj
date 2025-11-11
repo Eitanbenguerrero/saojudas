@@ -1,0 +1,439 @@
+Implementação do Sistema em Java
+A. Enumeração: CategoriaEvento.java
+Define as categorias permitidas.
+Java
+public enum CategoriaEvento {
+    FESTA,
+    ESPORTE,
+    SHOW,
+    CULTURA,
+    OUTRO
+}
+B. Classe de Modelo: Usuario.java
+Define os atributos do usuário.
+Java
+import java.io.Serializable;
+
+public class Usuario implements Serializable {
+    private static final long serialVersionUID = 1L; // Para serialização
+    private int id;
+    private String nome;
+    private String email;
+    private String cidade;
+
+    public Usuario(int id, String nome, String email, String cidade) {
+        this.id = id;
+        this.nome = nome;
+        this.email = email;
+        this.cidade = cidade;
+    }
+
+    // Getters
+    public int getId() { return id; }
+    public String getNome() { return nome; }
+    public String getEmail() { return email; }
+    public String getCidade() { return cidade; }
+
+    @Override
+    public String toString() {
+        return "Usuário ID: " + id + " | Nome: " + nome + " | Email: " + email + " | Cidade: " + cidade;
+    }
+}
+C. Classe de Modelo: Evento.java
+Define os atributos obrigatórios de um evento e usa LocalDateTime para o horário.
+Java
+import java.io.Serializable;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+
+public class Evento implements Serializable {
+    private static final long serialVersionUID = 1L; // Para serialização
+    private int id;
+    private String nome;
+    private String endereco;
+    private CategoriaEvento categoria;
+    private LocalDateTime horario;
+    private String descricao;
+
+    private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+
+    public Evento(int id, String nome, String endereco, CategoriaEvento categoria, LocalDateTime horario, String descricao) {
+        this.id = id;
+        this.nome = nome;
+        this.endereco = endereco;
+        this.categoria = categoria;
+        this.horario = horario;
+        this.descricao = descricao;
+    }
+
+    // Getters
+    public int getId() { return id; }
+    public String getNome() { return nome; }
+    public LocalDateTime getHorario() { return horario; }
+    public CategoriaEvento getCategoria() { return categoria; }
+    
+    // Método para exibir o status do evento
+    public String getStatus() {
+        LocalDateTime now = LocalDateTime.now();
+        if (horario.isBefore(now)) {
+            return "Ocorreu em " + horario.format(FORMATTER);
+        } else if (horario.isBefore(now.plusHours(2)) && horario.isAfter(now.minusHours(2))) {
+            return "Ocorrendo Agora";
+        } else {
+            return "Em Breve (" + horario.format(FORMATTER) + ")";
+        }
+    }
+
+    @Override
+    public String toString() {
+        return "-----------------------------------------\n" +
+               "ID: " + id + "\n" +
+               "Nome: " + nome + "\n" +
+               "Categoria: " + categoria + "\n" +
+               "Endereço: " + endereco + "\n" +
+               "Descrição: " + descricao + "\n" +
+               "Status: " + getStatus() + "\n" +
+               "-----------------------------------------";
+    }
+}
+D. Classe de Serviço/Persistência: GerenciadorEventos.java
+Contém a lógica de negócios, persistência de dados e as regras de notificação.
+Java
+import java.io.*;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.stream.Collectors;
+
+public class GerenciadorEventos {
+    private static final String ARQUIVO_DADOS = "events.data";
+    private List<Evento> eventos;
+    private List<Integer> participacoesConfirmadas; // Armazena IDs dos eventos confirmados
+    private Usuario usuarioLogado;
+    private int proximoIdEvento = 1;
+
+    public GerenciadorEventos() {
+        this.eventos = new ArrayList<>();
+        this.participacoesConfirmadas = new ArrayList<>();
+        carregarDados();
+    }
+
+    // --- Persistência de Dados ---
+
+    @SuppressWarnings("unchecked")
+    private void carregarDados() {
+        try (ObjectInputStream ois = new ObjectInputStream(new FileInputStream(ARQUIVO_DADOS))) {
+            // Assume que o arquivo armazena List<Evento>, List<Integer> e o próximo ID
+            List<Object> dados = (List<Object>) ois.readObject();
+            this.eventos = (List<Evento>) dados.get(0);
+            this.participacoesConfirmadas = (List<Integer>) dados.get(1);
+            
+            // Determina o próximo ID
+            this.proximoIdEvento = this.eventos.stream()
+                .mapToInt(Evento::getId)
+                .max()
+                .orElse(0) + 1;
+            
+            System.out.println("\n[INFO] Dados de " + this.eventos.size() + " eventos carregados com sucesso.");
+        } catch (FileNotFoundException e) {
+            System.out.println("\n[INFO] Arquivo de dados não encontrado. Iniciando novo sistema.");
+        } catch (IOException | ClassNotFoundException e) {
+            System.err.println("[ERRO] Falha ao carregar dados: " + e.getMessage());
+        }
+    }
+
+    public void salvarDados() {
+        try (ObjectOutputStream oos = new new ObjectOutputStream(new FileOutputStream(ARQUIVO_DADOS))) {
+            List<Object> dados = new ArrayList<>();
+            dados.add(this.eventos);
+            dados.add(this.participacoesConfirmadas);
+            // Salva a lista de eventos e de IDs de participação
+            oos.writeObject(dados);
+            System.out.println("\n[INFO] Dados salvos em " + ARQUIVO_DADOS);
+        } catch (IOException e) {
+            System.err.println("[ERRO] Falha ao salvar dados: " + e.getMessage());
+        }
+    }
+
+    // --- Cadastro de Usuário ---
+    
+    public void cadastrarUsuario(String nome, String email, String cidade) {
+        // Em um sistema real, este usuário seria persistido
+        this.usuarioLogado = new Usuario(1, nome, email, cidade);
+        System.out.println("\n[SUCESSO] Usuário cadastrado/logado: " + usuarioLogado.getNome());
+    }
+    
+    public Usuario getUsuarioLogado() {
+        return usuarioLogado;
+    }
+    
+    // --- Cadastro de Eventos ---
+
+    public void cadastrarEvento(String nome, String endereco, CategoriaEvento categoria, LocalDateTime horario, String descricao) {
+        Evento novoEvento = new Evento(proximoIdEvento++, nome, endereco, categoria, horario, descricao);
+        eventos.add(novoEvento);
+        System.out.println("\n[SUCESSO] Evento '" + nome + "' cadastrado com ID: " + novoEvento.getId());
+    }
+
+    // --- Consulta e Notificação ---
+
+    public List<Evento> getEventosOrdenados() {
+        // Ordena eventos por horário (os mais próximos/futuros primeiro)
+        return eventos.stream()
+                .sorted(Comparator.comparing(Evento::getHorario))
+                .collect(Collectors.toList());
+    }
+    
+    public void exibirNotificacoes() {
+        LocalDateTime now = LocalDateTime.now();
+        
+        System.out.println("\n=========================================");
+        System.out.println("  NOTIFICAÇÕES DE EVENTOS EM " + now.format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")));
+        System.out.println("=========================================");
+
+        // Eventos ocorrendo agora (em um intervalo de 2 horas)
+        List<Evento> ocorrendoAgora = eventos.stream()
+            .filter(e -> e.getHorario().isBefore(now.plusHours(1)) && e.getHorario().isAfter(now.minusHours(1)))
+            .collect(Collectors.toList());
+        
+        if (!ocorrendoAgora.isEmpty()) {
+            System.out.println("\n[*** OCORRENDO AGORA ***]");
+            ocorrendoAgora.forEach(e -> System.out.println("- " + e.getNome() + " (" + e.getHorario().format(DateTimeFormatter.ofPattern("HH:mm")) + ")"));
+        }
+        
+        // Próximos Eventos (nos próximos 24 horas)
+        List<Evento> proximos = eventos.stream()
+            .filter(e -> e.getHorario().isAfter(now.plusHours(1)) && e.getHorario().isBefore(now.plusDays(1)))
+            .sorted(Comparator.comparing(Evento::getHorario))
+            .collect(Collectors.toList());
+        
+        if (!proximos.isEmpty()) {
+            System.out.println("\n[PRÓXIMAS 24 HORAS]");
+            proximos.forEach(e -> System.out.println("- " + e.getNome() + " em " + e.getHorario().format(DateTimeFormatter.ofPattern("HH:mm"))));
+        }
+        
+        // Eventos que já ocorreram
+        List<Evento> passados = eventos.stream()
+            .filter(e -> e.getHorario().isBefore(now.minusHours(1)))
+            .sorted(Comparator.comparing(Evento::getHorario).reversed())
+            .limit(3) // Mostrar apenas os 3 mais recentes
+            .collect(Collectors.toList());
+            
+        if (!passados.isEmpty()) {
+            System.out.println("\n[EVENTOS RECENTES]");
+            passados.forEach(e -> System.out.println("- " + e.getNome() + " (Ocorreu em " + e.getHorario().format(DateTimeFormatter.ofPattern("dd/MM HH:mm")) + ")"));
+        }
+        System.out.println("=========================================\n");
+    }
+
+    // --- Participação ---
+
+    public void confirmarPresenca(int idEvento) {
+        if (eventos.stream().anyMatch(e -> e.getId() == idEvento)) {
+            if (!participacoesConfirmadas.contains(idEvento)) {
+                participacoesConfirmadas.add(idEvento);
+                System.out.println("[SUCESSO] Presença confirmada no evento ID " + idEvento);
+            } else {
+                System.out.println("[ALERTA] Você já está participando deste evento.");
+            }
+        } else {
+            System.out.println("[ERRO] Evento ID " + idEvento + " não encontrado.");
+        }
+    }
+
+    public void cancelarPresenca(int idEvento) {
+        if (participacoesConfirmadas.remove((Integer) idEvento)) {
+            System.out.println("[SUCESSO] Participação cancelada no evento ID " + idEvento);
+        } else {
+            System.out.println("[ALERTA] Você não estava participando do evento ID " + idEvento + ".");
+        }
+    }
+
+    public void exibirParticipacoes() {
+        System.out.println("\n=========================================");
+        System.out.println("  SEUS EVENTOS CONFIRMADOS");
+        System.out.println("=========================================");
+        
+        List<Evento> confirmados = eventos.stream()
+            .filter(e -> participacoesConfirmadas.contains(e.getId()))
+            .sorted(Comparator.comparing(Evento::getHorario))
+            .collect(Collectors.toList());
+            
+        if (confirmados.isEmpty()) {
+            System.out.println("Você não confirmou presença em nenhum evento.");
+        } else {
+            confirmados.forEach(e -> System.out.println(e));
+        }
+        System.out.println("=========================================\n");
+    }
+}
+E. Classe Principal (View/Interface): Main.java
+A interface de console para o usuário interagir com o sistema.
+Java
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.InputMismatchException;
+import java.util.Scanner;
+
+public class Main {
+    private static Scanner scanner = new Scanner(System.in);
+    private static GerenciadorEventos gerenciador = new GerenciadorEventos();
+    private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+
+    public static void main(String[] args) {
+        System.out.println("--- BEM-VINDO AO SISTEMA DE EVENTOS LOCAIS ---");
+        
+        // 1. Cadastro/Login do Usuário (Simplificado)
+        cadastrarUsuario();
+
+        // 2. Exibe notificações de eventos ao iniciar
+        gerenciador.exibirNotificacoes();
+
+        // 3. Loop principal do menu
+        exibirMenu();
+        
+        // 4. Salva dados ao sair
+        gerenciador.salvarDados();
+        System.out.println("\nObrigado por usar o sistema. Desligando...");
+    }
+
+    private static void cadastrarUsuario() {
+        System.out.println("\n--- CADASTRO DE USUÁRIO ---");
+        System.out.print("Nome: ");
+        String nome = scanner.nextLine();
+        System.out.print("Email: ");
+        String email = scanner.nextLine();
+        System.out.print("Cidade onde reside: ");
+        String cidade = scanner.nextLine();
+        
+        gerenciador.cadastrarUsuario(nome, email, cidade);
+    }
+    
+    private static void exibirMenu() {
+        int opcao = -1;
+        while (opcao != 0) {
+            System.out.println("\n--- MENU PRINCIPAL ---");
+            System.out.println("1. Cadastrar Novo Evento");
+            System.out.println("2. Consultar Todos os Eventos (Ordenado)");
+            System.out.println("3. Confirmar Participação em Evento");
+            System.out.println("4. Visualizar Minhas Participações");
+            System.out.println("5. Cancelar Participação");
+            System.out.println("6. Verificar Notificações (Status dos Eventos)");
+            System.out.println("0. Sair e Salvar Dados");
+            System.out.print("Escolha uma opção: ");
+
+            try {
+                opcao = Integer.parseInt(scanner.nextLine());
+                switch (opcao) {
+                    case 1:
+                        menuCadastrarEvento();
+                        break;
+                    case 2:
+                        menuConsultarEventos();
+                        break;
+                    case 3:
+                        menuConfirmarParticipacao();
+                        break;
+                    case 4:
+                        gerenciador.exibirParticipacoes();
+                        break;
+                    case 5:
+                        menuCancelarParticipacao();
+                        break;
+                    case 6:
+                        gerenciador.exibirNotificacoes();
+                        break;
+                    case 0:
+                        break;
+                    default:
+                        System.out.println("[ALERTA] Opção inválida. Tente novamente.");
+                }
+            } catch (NumberFormatException e) {
+                System.out.println("[ERRO] Entrada inválida. Digite um número.");
+            }
+        }
+    }
+    
+    private static void menuCadastrarEvento() {
+        System.out.println("\n--- CADASTRO DE EVENTO ---");
+        
+        System.out.print("Nome do Evento: ");
+        String nome = scanner.nextLine();
+        
+        System.out.print("Endereço: ");
+        String endereco = scanner.nextLine();
+        
+        CategoriaEvento categoria = null;
+        while (categoria == null) {
+            System.out.println("Categorias disponíveis: " + java.util.Arrays.toString(CategoriaEvento.values()));
+            System.out.print("Categoria: ");
+            try {
+                categoria = CategoriaEvento.valueOf(scanner.nextLine().toUpperCase());
+            } catch (IllegalArgumentException e) {
+                System.out.println("[ERRO] Categoria inválida. Tente novamente.");
+            }
+        }
+        
+        LocalDateTime horario = null;
+        while (horario == null) {
+            System.out.print("Horário (Formato dd/MM/yyyy HH:mm): ");
+            String dataStr = scanner.nextLine();
+            try {
+                horario = LocalDateTime.parse(dataStr, FORMATTER);
+            } catch (DateTimeParseException e) {
+                System.out.println("[ERRO] Formato de data/hora inválido. Use dd/MM/yyyy HH:mm (ex: 31/12/2025 20:00).");
+            }
+        }
+        
+        System.out.print("Descrição: ");
+        String descricao = scanner.nextLine();
+        
+        gerenciador.cadastrarEvento(nome, endereco, categoria, horario, descricao);
+    }
+    
+    private static void menuConsultarEventos() {
+        System.out.println("\n--- EVENTOS CADASTRADOS (Em ordem cronológica) ---");
+        gerenciador.getEventosOrdenados().forEach(System.out::println);
+        if (gerenciador.getEventosOrdenados().isEmpty()) {
+            System.out.println("Nenhum evento cadastrado.");
+        }
+    }
+    
+    private static void menuConfirmarParticipacao() {
+        try {
+            menuConsultarEventos();
+            System.out.print("\nDigite o ID do evento que deseja participar: ");
+            int id = Integer.parseInt(scanner.nextLine());
+            gerenciador.confirmarPresenca(id);
+        } catch (NumberFormatException e) {
+            System.out.println("[ERRO] ID inválido. Digite um número.");
+        }
+    }
+    
+    private static void menuCancelarParticipacao() {
+        try {
+            gerenciador.exibirParticipacoes();
+            System.out.print("\nDigite o ID do evento que deseja cancelar a participação: ");
+            int id = Integer.parseInt(scanner.nextLine());
+            gerenciador.cancelarPresenca(id);
+        } catch (NumberFormatException e) {
+            System.out.println("[ERRO] ID inválido. Digite um número.");
+        }
+    }
+}
+________________________________________
+3. Estrutura do Repositório (Exemplo)
+O repositório Git deve ser organizado da seguinte forma:
+NomeDoSeuProjeto/
+├── src/
+│   ├── Main.java               # Interface de Console (View)
+│   ├── GerenciadorEventos.java # Lógica de Negócios e Persistência (Controller/Service)
+│   ├── model/
+│   │   ├── Evento.java         # Modelo de Dados (Model)
+│   │   ├── Usuario.java        # Modelo de Dados (Model)
+│   │   └── CategoriaEvento.java # Enumeração
+│   └── (outras classes/pacotes)
+├── events.data                 # Arquivo de persistência de dados (Criado após a primeira execução)
+└── README.md                   # Diagrama de classes e instruções (OBRIGATÓRIO)
+
